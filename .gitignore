@@ -21,6 +21,7 @@ eaf/
 request/
 racket-mode/
 devdocs/
+tabspaces-sessions/
 
 .dap-breakpoints
 .lsp-session-*

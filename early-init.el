@@ -22,5 +22,9 @@
 (when (display-graphic-p)
   (set-frame-parameter nil 'fullscreen 'maximized))
 
+(when (featurep 'pgtk)
+  (setq pgtk-wait-for-event-timeout 0.00001
+        pgtk-use-im-context-on-new-connection nil))
+
 (provide 'early-init)
 ;;; early-init.el ends here

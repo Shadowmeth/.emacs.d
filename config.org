@@ -1289,7 +1289,76 @@ lazy!
    (:text "monitor reset halt")]
   "Flash the board and halt at reset after GDB connects.")
 
+;; STM32N6 (FSBL + Appli, ST-LINK_gdbserver on port 61234)
+(defvar my-n6-gdbserver-command
+  (list "ST-LINK_gdbserver" "-p" "61234" "-d" "-m" "1" "-e"
+        "-cp" (if-let* ((cli (executable-find "STM32_Programmer_CLI")))
+                  (file-name-directory (file-truename cli))
+                (expand-file-name "~/STMicroelectronics/STM32Cube/STM32CubeProgrammer/bin")))
+  "Command that starts the ST-LINK GDB server.")
+
+(defconst my-n6-gdbserver-buffer "*st-link-gdbserver*"
+  "Buffer that shows the GDB server's output.")
+
+(defun my-n6-gdbserver-start ()
+  "Start the GDB server if it isn't running, and wait until it's ready."
+  (let ((buf (get-buffer-create my-n6-gdbserver-buffer)))
+    (unless (process-live-p (get-buffer-process buf))
+      (with-current-buffer buf
+        (erase-buffer))
+      (let ((proc (make-process :name "st-link-gdbserver"
+                                :buffer buf
+                                :command my-n6-gdbserver-command
+                                :noquery t)))
+        (with-timeout (10 (user-error "GDB server didn't start, see %s" my-n6-gdbserver-buffer))
+          (while (not (with-current-buffer buf
+                        (save-excursion
+                          (goto-char (point-min))
+                          (search-forward "Waiting for debugger connection" nil t))))
+            (unless (process-live-p proc)
+              (user-error "GDB server stopped, see %s" my-n6-gdbserver-buffer))
+            (accept-process-output proc 0.1)))))))
+
+(defun my/n6-gdbserver-restart ()
+  "Stop the GDB server and start it again."
+  (interactive)
+  (when-let* ((proc (get-buffer-process my-n6-gdbserver-buffer)))
+    (delete-process proc))
+  (my-n6-gdbserver-start)
+  (message "GDB server restarted"))
+
+(defun my-n6-elf (cwd part)
+  "Newest ELF in PART/build/. PART is \"FSBL\" or \"Appli\".
+The project root is found by walking up from CWD to the folder with FSBL/ in it."
+  (let* ((root (or (locate-dominating-file cwd "FSBL")
+                   (user-error "No FSBL folder above %s" cwd)))
+         (dir (file-name-concat root part "build"))
+         (elfs (and (file-directory-p dir)
+                    (directory-files-recursively dir "\\.elf\\'"))))
+    (or (car (sort elfs #'file-newer-than-file-p))
+        (user-error "No ELF in %s, build the project first" dir))))
+
+(defun my-n6-fsbl-fn (config)
+  "Start the GDB server and use the FSBL ELF as the program."
+  (my-n6-gdbserver-start)
+  (plist-put config :program (my-n6-elf (plist-get config :cwd) "FSBL")))
+
+(defun my-n6-appli-fn (config)
+  "Like `my-n6-fsbl-fn', and also add the Appli's symbols.
+Stops once at JumpToApplication, after the Appli has been copied to RAM."
+  (setq config (my-n6-fsbl-fn config))
+  (plist-put config :postRemoteConnectCommands
+             (vector (list :text "load")
+                     (list :text (concat "add-symbol-file "
+                                         (my-n6-elf (plist-get config :cwd) "Appli")))
+                     (list :text "tbreak JumpToApplication"))))
+
+
 ;; Config builders.
+(defun my-dape-cwd ()
+  "Project root as a full path, with ~ expanded."
+  (expand-file-name (dape-cwd)))
+
 (defun my-dape-cppdbg (name &rest args)
   "A cpptools config called NAME. ARGS override the defaults."
   `(,name
@@ -1299,7 +1368,7 @@ lazy!
     command ,(file-name-concat my-dap-dir "cpptools/extension/debugAdapters/bin/OpenDebugAD7")
     :type "cppdbg"
     :request "launch"
-    :cwd dape-cwd
+    :cwd my-dape-cwd
     :MIMode "gdb"
     :miDebuggerPath "gdb"
     :setupCommands my-dape-gdb-setup
@@ -1323,8 +1392,6 @@ lazy!
     :console "integratedTerminal"
     :showReturnValue t
     :stopOnEntry nil))
-
-
 
 (use-package dape
   :custom
@@ -1378,6 +1445,24 @@ lazy!
                             :stopAtConnect t
                             :postRemoteConnectCommands my-stm32-commands)
 
+            ;; STM32N6: FSBL only (dev boot, BOOT1 = 1)
+            (my-dape-cppdbg 'n6-fsbl
+                            'fn 'my-n6-fsbl-fn
+                            :miDebuggerPath 'my-dape-stm32-gdb
+                            :miDebuggerServerAddress "localhost:61234"
+                            :useExtendedRemote t
+                            :targetArchitecture "arm"
+                            :stopAtConnect nil
+                            :postRemoteConnectCommands [(:text "load")])
+
+            ;; STM32N6: FSBL + Appli (dev boot, Appli already flashed)
+            (my-dape-cppdbg 'n6-appli
+                            'fn 'my-n6-appli-fn
+                            :miDebuggerPath 'my-dape-stm32-gdb
+                            :miDebuggerServerAddress "localhost:61234"
+                            :useExtendedRemote t
+                            :targetArchitecture "arm"
+                            :stopAtConnect nil)
             ;; Rust
             `(rust-codelldb
               modes (rust-mode rust-ts-mode)
@@ -1424,6 +1509,16 @@ Keys under *C-c TAB*:
 - *w* show all workspaces
 
 #+begin_src emacs-lisp
+(defun my-tabspaces-buffer-list (&rest _)
+  "This tab's buffers, plus every *special* buffer from all tabs."
+  (let ((local (tabspaces-local-buffer-list)))
+    (append local
+            (seq-filter (lambda (buf)
+                          (and (not (memq buf local))
+                               (not (buffer-file-name))
+                               (string-prefix-p "*" (buffer-name buf))))
+                        (buffer-list)))))
+
 (use-package tabspaces
   ;; Latest version straight from Codeberg (development moved there)
   :vc (:url "https://codeberg.org/mclear-tools/tabspaces"
@@ -1454,7 +1549,7 @@ Keys under *C-c TAB*:
   (defun my--consult-tabspaces ()
     "Isolate consult's buffer list only while tabspaces is active."
     (setq consult-buffer-list-function
-          (if tabspaces-mode #'tabspaces-local-buffer-list #'buffer-list)))
+          (if tabspaces-mode #'my-tabspaces-buffer-list #'buffer-list)))
   (add-hook 'tabspaces-mode-hook #'my--consult-tabspaces))
 #+end_src
 

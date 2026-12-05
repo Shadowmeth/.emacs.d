@@ -1406,7 +1406,9 @@ Stops once at JumpToApplication, after the Appli has been copied to RAM."
   ;; Save buffers on startup, useful for interpreted languages
   (add-hook 'dape-start-hook (lambda () (save-some-buffers t t)))
   ;; Kill compile buffer on build success
-  (add-hook 'dape-compile-hook #'kill-buffer)
+  (add-hook 'dape-compile-hook
+            (lambda (buf)
+              (quit-windows-on buf t)))
 
   (dolist (config
            (list

@@ -1897,7 +1897,7 @@ that are missing. Use *C-u M-x my/install-tools* to reinstall all of them.
           :cmd "rm -rf ~/.local/opt/jdtls && mkdir -p ~/.local/opt/jdtls ~/.local/bin && curl -fL https://download.eclipse.org/jdtls/snapshots/jdt-language-server-latest.tar.gz | tar xz -C ~/.local/opt/jdtls && ln -sf ~/.local/opt/jdtls/bin/jdtls ~/.local/bin/jdtls")
     (:name "java-debug"
            :bin "~/.local/opt/java-debug/com.microsoft.java.debug.plugin.jar"
-           :cmd "rm -rf /tmp/java-debug && git clone --depth 1 https://github.com/microsoft/java-debug /tmp/java-debug && cd /tmp/java-debug && JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./mvnw -q clean install -DskipTests && mkdir -p ~/.local/opt/java-debug && cp com.microsoft.java.debug.plugin/target/com.microsoft.java.debug.plugin-*.jar ~/.local/opt/java-debug/com.microsoft.java.debug.plugin.jar"))
+           :cmd "rm -rf /tmp/java-debug && git init -q /tmp/java-debug && cd /tmp/java-debug && git fetch -q --depth 1 https://github.com/microsoft/java-debug f29e0110bc2871d8b3aa0478dd8386b987b1e0c2 && git checkout -q FETCH_HEAD && JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./mvnw -q clean install -DskipTests && mkdir -p ~/.local/opt/java-debug && cp com.microsoft.java.debug.plugin/target/com.microsoft.java.debug.plugin-*.jar ~/.local/opt/java-debug/com.microsoft.java.debug.plugin.jar"))
   "Tools to install. Each has a :bin to check, a :cmd to install it,
 and an optional :name to show instead of :bin.")
 

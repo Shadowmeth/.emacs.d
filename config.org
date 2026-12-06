@@ -363,10 +363,10 @@ All the indentation settings for every mode goes here.
 ;; Java
 (add-hook 'java-mode-hook
           (lambda ()
+            (c-set-style "java")
             (setq c-basic-offset 4
                   tab-width 4
-                  indent-tabs-mode nil)
-            (c-set-style "linux")))
+                  indent-tabs-mode nil)))
 
 ;; Device Tree Source
 (add-hook 'dts-mode-hook
@@ -1189,24 +1189,44 @@ LSP configurations for all the servers I use.
   ;; JDK: sudo apt install openjdk-21-jdk (jdtls needs 21+ to run)
   ;; jdtls: tarball in ~/.local/opt/jdtls, launcher on PATH
   ;; debug: com.microsoft.java.debug.plugin.jar for dape
+  (defun my-jdtls-contact (_interactive project)
+    "Start jdtls with its own workspace folder for PROJECT, like Neovim did."
+    (let* ((root (expand-file-name (project-root project)))
+           (name (concat (file-name-nondirectory (directory-file-name root))
+                         "-" (substring (secure-hash 'sha256 root) 0 8)))
+           (data (expand-file-name name (locate-user-emacs-file "jdtls-workspace/"))))
+      `("jdtls"
+        "--java-executable" "/usr/lib/jvm/java-25-openjdk-amd64/bin/java"
+        "-data" ,data
+        "--jvm-arg=-XX:+UseParallelGC"
+        "--jvm-arg=-XX:GCTimeRatio=4"
+        "--jvm-arg=-XX:AdaptiveSizePolicyWeight=90"
+        "--jvm-arg=-Dsun.zip.disableMemoryMapping=true"
+        "--jvm-arg=-Xmx4G"
+        "--jvm-arg=-Xms100m"
+        :initializationOptions
+        (:bundles [,(expand-file-name
+                     "~/.local/opt/java-debug/com.microsoft.java.debug.plugin.jar")]
+                  :extendedClientCapabilities (:classFileContentsSupport t)))))
+
   (add-to-list 'eglot-server-programs
-               `((java-mode java-ts-mode)
-                 . ("jdtls"
-                    "--jvm-arg=-XX:+UseParallelGC"
-                    "--jvm-arg=-XX:GCTimeRatio=4"
-                    "--jvm-arg=-XX:AdaptiveSizePolicyWeight=90"
-                    "--jvm-arg=-Dsun.zip.disableMemoryMapping=true"
-                    "--jvm-arg=-Xmx4G"
-                    "--jvm-arg=-Xms100m"
-                    :initializationOptions
-                    (:bundles [,(expand-file-name
-                                 "~/.local/opt/java-debug/com.microsoft.java.debug.plugin.jar")]))))
+               '((java-mode java-ts-mode) . my-jdtls-contact))
 
   (setq-default eglot-workspace-configuration
                 '(:rust-analyzer
                   (:checkOnSave :json-false
                                 :cargo (:allFeatures t)
-                                :procMacro (:enable t)))))
+                                :procMacro (:enable t))
+
+                  :java
+                  (:configuration
+                   (:runtimes [(:name "JavaSE-21"
+                                      :path "/usr/lib/jvm/java-21-openjdk-amd64/"
+                                      :default t)])
+                   :eclipse (:downloadSources t)
+                   :maven (:downloadSources t)
+                   :signatureHelp (:enabled t)
+                   :format (:enabled t)))))
 #+end_src
 
 ** DAPE Mode
@@ -1612,8 +1632,32 @@ Configuration for Java mode.
   (define-key java-mode-map (kbd "TAB") #'indent-for-tab-command)
   (define-key java-mode-map (kbd "<tab>") #'indent-for-tab-command))
 
-;; Make jdtls decompiled sources use java mode
-(add-to-list 'auto-mode-alist '("\\.java(.*\\.class)\\'" . java-mode))
+(defun my-jdt-uri-to-file (uri)
+  "Return a local, read-only .java file with the source for the jdtls URI."
+  (let* ((class (if (string-match "\\([[:alpha:]_$][[:alnum:]_$]*\\)\\.class" uri)
+                    (match-string 1 uri)
+                  "Unknown"))
+         (dir (expand-file-name (substring (md5 uri) 0 8)
+                                (locate-user-emacs-file "jdtls-sources/")))
+         (file (expand-file-name (concat class ".java") dir)))
+    (unless (file-exists-p file)
+      (let ((content (jsonrpc-request (eglot-current-server)
+                                      :java/classFileContents
+                                      (list :uri uri))))
+        (make-directory dir t)
+        (with-temp-file file
+          (insert content))
+        (set-file-modes file #o444)))
+    file))
+
+(defun my-jdt-file-name-handler (operation &rest args)
+  "Make Emacs open jdt:// links as local .java files."
+  (let ((inhibit-file-name-handlers (cons #'my-jdt-file-name-handler
+                                          inhibit-file-name-handlers))
+        (inhibit-file-name-operation operation))
+    (apply operation (my-jdt-uri-to-file (car args)) (cdr args))))
+
+(add-to-list 'file-name-handler-alist '("\\`jdt://" . my-jdt-file-name-handler))
 #+end_src
 
 ** JS/TS and JSX/TSX
@@ -1834,55 +1878,107 @@ that are missing. Use *C-u M-x my/install-tools* to reinstall all of them.
     (:bin "basedpyright-langserver" :cmd "pipx install basedpyright")
     (:bin "emacs-lsp-booster"       :cmd "cargo install emacs-lsp-booster")
     (:bin "ty"                      :cmd "pipx install ty")
-    (:bin "rass"                    :cmd "pipx install rassumfrassum" )
-    (:bin "ruff"                    :cmd "pipx install ruff" )
-    (:bin "st-util"                 :cmd "sudo apt install -y stlink-tools"))
-  "LSP servers and tools, each with its program name and install command.")
+    (:bin "rass"                    :cmd "pipx install rassumfrassum")
+    (:bin "ruff"                    :cmd "pipx install ruff")
+    (:bin "st-util"                 :cmd "sudo apt install -y stlink-tools")
+    (:bin "jdtls"
+          :cmd "rm -rf ~/.local/opt/jdtls && mkdir -p ~/.local/opt/jdtls ~/.local/bin && curl -fL https://download.eclipse.org/jdtls/snapshots/jdt-language-server-latest.tar.gz | tar xz -C ~/.local/opt/jdtls && ln -sf ~/.local/opt/jdtls/bin/jdtls ~/.local/bin/jdtls")
+    (:name "java-debug"
+           :bin "~/.local/opt/java-debug/com.microsoft.java.debug.plugin.jar"
+           :cmd "rm -rf /tmp/java-debug && git clone --depth 1 https://github.com/microsoft/java-debug /tmp/java-debug && cd /tmp/java-debug && JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./mvnw -q clean install -DskipTests && mkdir -p ~/.local/opt/java-debug && cp com.microsoft.java.debug.plugin/target/com.microsoft.java.debug.plugin-*.jar ~/.local/opt/java-debug/com.microsoft.java.debug.plugin.jar"))
+  "Tools to install. Each has a :bin to check, a :cmd to install it,
+and an optional :name to show instead of :bin.")
+
+;; Debug adapters (paths come from the DAPE Mode section)
 
 (defun my--vsix-cmd (name url &rest exes)
   "Shell command that installs the VS Code extension at URL into NAME.
-EXES are paths inside the extension that need to be executable"
+EXES are paths inside the extension that need to be executable."
   (let ((dir (shell-quote-argument (file-name-concat my-dap-dir name))))
     (format "rm -rf %s && mkdir -p %s && curl -fL -o %s/a.vsix %s && unzip -q %s/a.vsix -d %s && rm %s/a.vsix && chmod +x %s"
             dir dir dir url dir dir dir
             (mapconcat (lambda (exe) (concat dir "/" exe)) exes " "))))
 
 (defvar my-dap-adapters
-  `((:bin ,(file-name-concat my-dap-dir "cpptools/extension/debugAdapters/bin/OpenDebugAD7")
-          :cmd ,(my--vsix-cmd "cpptools"
-                              "https://github.com/microsoft/vscode-cpptools/releases/latest/download/cpptools-linux-x64.vsix"
-                              "extension/debugAdapters/bin/OpenDebugAD7"
-                              "extension/debugAdapters/bin/createdump"))
-    (:bin ,(file-name-concat my-dap-dir "codelldb/extension/adapter/codelldb")
-          :cmd ,(my--vsix-cmd "codelldb"
-                              "https://github.com/vadimcn/codelldb/releases/latest/download/codelldb-linux-x64.vsix"
-                              "extension/adapter/codelldb"
-                              "extension/lldb/bin/*"))
-    (:bin ,my-debugpy-python
-          :cmd ,(let ((venv (shell-quote-argument (file-name-concat my-dap-dir "debugpy"))))
-                  (format "python3 -m venv %s && %s/bin/pip install -U debugpy" venv venv))))
-  "Debug adapters for dape. Each :bin is checked before installing")
+  `((:name "cpptools"
+           :bin ,(file-name-concat my-dap-dir "cpptools/extension/debugAdapters/bin/OpenDebugAD7")
+           :cmd ,(my--vsix-cmd "cpptools"
+                               "https://github.com/microsoft/vscode-cpptools/releases/latest/download/cpptools-linux-x64.vsix"
+                               "extension/debugAdapters/bin/OpenDebugAD7"
+                               "extension/debugAdapters/bin/createdump"))
+    (:name "codelldb"
+           :bin ,(file-name-concat my-dap-dir "codelldb/extension/adapter/codelldb")
+           :cmd ,(my--vsix-cmd "codelldb"
+                               "https://github.com/vadimcn/codelldb/releases/latest/download/codelldb-linux-x64.vsix"
+                               "extension/adapter/codelldb"
+                               "extension/lldb/bin/*"))
+    (:name "debugpy"
+           :bin ,my-debugpy-python
+           :cmd ,(let ((venv (shell-quote-argument (file-name-concat my-dap-dir "debugpy"))))
+                   (format "python3 -m venv %s && %s/bin/pip install -U debugpy" venv venv))))
+  "Debug adapters for dape.")
 
 (setq my-lsp-servers (append my-lsp-servers my-dap-adapters))
 
+;; Helpers
+
+(defun my--tool-name (tool)
+  "Display name of TOOL: its :name, or its :bin."
+  (or (plist-get tool :name) (plist-get tool :bin)))
+
+(defun my--tool-installed-p (tool)
+  "Non-nil if TOOL is installed.
+Paths are checked as files, plain names are looked up on PATH."
+  (let ((bin (plist-get tool :bin)))
+    (if (file-name-absolute-p bin)
+        (file-exists-p bin)
+      (executable-find bin))))
+
+(defun my--tool-shell-cmd (tool)
+  "Shell command that installs TOOL and reports if it fails."
+  (let ((name (my--tool-name tool)))
+    (format "echo %s; (%s) || echo %s"
+            (shell-quote-argument (concat "==> Installing " name))
+            (plist-get tool :cmd)
+            (shell-quote-argument (concat "!!! FAILED: " name)))))
+
+(defun my--run-installs (tools)
+  "Install TOOLS one after another in *install-tools*."
+  ;; t = run in comint mode, so sudo can ask for the password
+  (compilation-start (mapconcat #'my--tool-shell-cmd tools " ; ")
+                     t
+                     (lambda (_) "*install-tools*")))
+
+;; Commands
+
 (defun my/install-tools (&optional force)
-  "Install the missing programs listed in `my-lsp-servers`.
+  "Install the missing tools in `my-lsp-servers`.
 With a prefix argument FORCE, reinstall all of them."
   (interactive "P")
-  (let ((cmds (delq nil
-                    (mapcar (lambda (server)
-                              (when (or force
-                                        (not (executable-find
-                                              (plist-get server :bin))))
-                                (plist-get server :cmd)))
-                            my-lsp-servers))))
-    (if (null cmds)
-        (message "All LSP servers and tools are already installed")
-      ;; t = run in comint mode, so sudo can ask for the password
-      (compilation-start (mapconcat #'identity cmds " && ")
-                         t
-                         (lambda (_) "*install-lsp-servers*")))))
+  (let ((tools (seq-remove (lambda (tool)
+                             (and (not force) (my--tool-installed-p tool)))
+                           my-lsp-servers)))
+    (if tools
+        (my--run-installs tools)
+      (message "All tools are already installed"))))
 
+(defun my/install-tool (name)
+  "Pick one tool from `my-lsp-servers` by NAME and install it."
+  (interactive
+   (let ((completion-extra-properties
+          (list :annotation-function
+                (lambda (name)
+                  (let ((tool (seq-find (lambda (tool)
+                                          (equal (my--tool-name tool) name))
+                                        my-lsp-servers)))
+                    (if (my--tool-installed-p tool) "  installed" "  missing"))))))
+     (list (completing-read "Install tool: "
+                            (mapcar #'my--tool-name my-lsp-servers)
+                            nil t))))
+  (my--run-installs
+   (list (seq-find (lambda (tool)
+                     (equal (my--tool-name tool) name))
+                   my-lsp-servers))))
 #+end_src
 
 ** Whitespace Dots Mode

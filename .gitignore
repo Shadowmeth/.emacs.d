@@ -22,6 +22,8 @@ request/
 racket-mode/
 devdocs/
 tabspaces-sessions/
+jdtls-sources/
+jdtls-workspace/
 
 .dap-breakpoints
 .lsp-session-*

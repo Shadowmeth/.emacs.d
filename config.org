@@ -401,7 +401,9 @@ Configuration for the compile commands.
 (advice-add 'compile :after #'my-switch-to-compilation-buffer)
 (advice-add 'recompile :after #'my-switch-to-compilation-buffer)
 
-(setq compilation-environment '("CARGO_TERM_COLOR=always"))
+(setq compilation-environment '("CARGO_TERM_COLOR=always"
+                                "CLICOLOR_FORCE=1"
+                                "FORCE_COLOR=1"))
 #+end_src
 
 ** Performance Tweaks

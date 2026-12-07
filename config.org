@@ -291,6 +291,14 @@ Configuration for Eldoc Mode. This is a built-in mode. Displays information
 about variables / functions in mninibuffer.
 
 #+begin_src emacs-lisp
+;; Make current argument more prominant in signature help
+(with-eval-after-load 'eldoc
+  (set-face-attribute 'eldoc-highlight-function-argument nil
+                      :foreground "#ff79c6"
+                      :background "#44475a"
+                      :weight 'bold
+                      :underline t))
+
 (defun my-eldoc-echo-signature-only (docs interactive)
   "In Eglot buffers, show only the function signature in the echo area."
   (eldoc-display-in-echo-area

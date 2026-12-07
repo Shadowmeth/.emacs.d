@@ -2,12 +2,6 @@
 ;;; Commentary:
 ;;; Code:
 
-;; Suppress straight.el's complaint about coexisting with package.el.
-;; We knowingly use both (package.el primary, straight for escape-hatch cases).
-(require 'warnings)
-(add-to-list 'warning-suppress-log-types '(straight))
-(add-to-list 'warning-suppress-types '(straight))
- 
 ;;; Frame: maximized, no title bar.
 ;; Maximize works across X11, Wayland (including WSLg), and macOS/Windows.
 ;; Undecorated (no title bar) works on X11 and PGTK/Wayland; on some WMs

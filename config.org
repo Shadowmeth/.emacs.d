@@ -642,6 +642,111 @@ Incremental selection of syntactic elements.
   (global-set-key (kbd "C-=") 'er/expand-region))
 #+end_src
 
+** Terminal Emacs
+Settings for running Emacs inside kitty + tmux with =emacsclient -t=.
+
+#+begin_src emacs-lisp
+(defconst my--tty-modifier-bits
+  '((1 . shift) (2 . meta) (4 . control) (8 . super) (16 . hyper))
+  "Bits in a terminal modifier number. The Alt key is Emacs's Meta.")
+
+(defconst my--tty-special-keys
+  '((9 . tab) (13 . return) (27 . escape) (127 . backspace))
+  "Key codes that are keys, not characters.")
+
+(defconst my--tty-letter-keys
+  '((?A . up) (?B . down) (?C . right) (?D . left)
+    (?H . home) (?F . end) (?E . kp-begin)
+    (?P . f1) (?Q . f2) (?R . f3) (?S . f4))
+  "Keys sent as ESC [ 1 ; <mods> <letter>.")
+
+(defconst my--tty-tilde-keys
+  '((1 . home) (2 . insert) (3 . delete) (4 . end) (5 . prior) (6 . next)
+    (7 . home) (8 . end)
+    (11 . f1) (12 . f2) (13 . f3) (14 . f4) (15 . f5) (17 . f6) (18 . f7)
+    (19 . f8) (20 . f9) (21 . f10) (23 . f11) (24 . f12))
+  "Keys sent as ESC [ <number> ; <mods> ~.")
+
+(defun my--tty-modifiers (n)
+  "List of modifiers for the terminal modifier number N (1 + bits)."
+  (let ((bits (1- n))
+        (mods nil))
+    (dolist (m my--tty-modifier-bits mods)
+      (unless (zerop (logand bits (car m)))
+        (push (cdr m) mods)))))
+
+(defun my--tty-key-event (code mods)
+  "Emacs event for the key with code CODE and modifiers MODS."
+  (let ((special (alist-get code my--tty-special-keys)))
+    (cond
+     ;; Tab, Enter, Esc, Backspace: C-<tab>, S-<return> ...
+     (special
+      (event-convert-list (append mods (list special))))
+     ;; Letters, small or capital
+     ((or (<= ?a code ?z) (<= ?A code ?Z))
+      (let ((shift (or (memq 'shift mods) (<= ?A code ?Z)))
+            (others (remq 'shift mods))
+            (c (downcase code)))
+        (cond
+         ((not shift)
+          (event-convert-list (append others (list c))))
+         ;; With Ctrl, Emacs writes Shift as S-: C-S-a
+         ((memq 'control others)
+          (event-convert-list (append others (list 'shift c))))
+         ;; Otherwise Shift gives the capital letter: M-A, s-A
+         (t
+          (event-convert-list (append others (list (upcase c))))))))
+     ;; Space keeps Shift: S-SPC, C-S-SPC
+     ((= code ?\s)
+      (event-convert-list (append mods (list code))))
+     ;; Other symbols: Shift is already in the character (C-> not C-S-.)
+     (t
+      (event-convert-list (append (remq 'shift mods) (list code)))))))
+
+(defun my/tty-extended-keys ()
+  "Teach terminal Emacs every key code kitty and tmux can send with modifiers."
+  ;; Modifier numbers 2 to 32: every mix of Shift, Alt, Ctrl, Super, Hyper
+  (dolist (n (number-sequence 2 32))
+    (let ((mods (my--tty-modifiers n)))
+      ;; Characters and Tab/Enter/Esc/Backspace, in both formats:
+      ;; ESC [ 27 ; <mods> ; <code> ~   and   ESC [ <code> ; <mods> u
+      (dolist (code (append (mapcar #'car my--tty-special-keys)
+                            (number-sequence 32 126)))
+        (let ((key (vector (my--tty-key-event code mods))))
+          (define-key input-decode-map (format "\e[27;%d;%d~" n code) key)
+          (define-key input-decode-map (format "\e[%d;%du" code n) key)))
+      ;; Arrows, Home, End, F1-F4
+      (dolist (k my--tty-letter-keys)
+        (define-key input-decode-map (format "\e[1;%d%c" n (car k))
+                    (vector (event-convert-list (append mods (list (cdr k)))))))
+      ;; Insert, Delete, Page Up/Down, F1-F12
+      (dolist (k my--tty-tilde-keys)
+        (define-key input-decode-map (format "\e[%d;%d~" (car k) n)
+                    (vector (event-convert-list (append mods (list (cdr k))))))))))
+
+(add-hook 'tty-setup-hook #'my/tty-extended-keys)
+
+;; Plain kitty (no tmux)
+(setq xterm-extra-capabilities '(modifyOtherKeys setSelection))
+
+;; Inside tmux, Emacs reads this one instead
+(setq xterm-tmux-extra-capabilities '(modifyOtherKeys setSelection))
+
+;; Mouse support
+(add-hook 'tty-setup-hook (lambda () (xterm-mouse-mode 1)))
+
+;; Clean terminal mode line: no dashes and no frame name
+(setq-default mode-line-front-space " ")
+(setq-default mode-line-end-spaces "")
+(setq-default mode-line-frame-identification " ")
+
+;; Use the system clipboard for C-y and M-w in terminal frames
+(use-package xclip
+  :config
+  (setq xclip-method 'wl-copy)
+  (xclip-mode 1))
+#+end_src
+
 ** Ace Window
 Quickly switch windows.
 
@@ -671,32 +776,6 @@ Multiple cursors. Most useful package to exist!
   (global-set-key (kbd "C-<") 'mc/mark-previous-like-this)
   (global-set-key (kbd "C-c C-<") 'mc/mark-all-like-this)
   (setq mc/always-run-for-all t)) ;; Disable confirmations for running certain commands with mc.
-#+end_src
-
-** Ghostel
-Terminal emulator for Emacs powered by libghostty-vt, the VT engine behind the
-Ghostty terminal.
-
-#+begin_src emacs-lisp
-(use-package ghostel
-  :bind (("C-x m" . ghostel)
-         :map ghostel-semi-char-mode-map
-         ("C-s"  . consult-line)
-         ("C-k"  . my/ghostel-send-C-k-and-kill)
-         ;; ;; I'm used to go up/down the shell history with M-n/p from eshell
-         ;; ;; Simulate this behavior in ghostel by sending C-p and C-n
-         ("M-p" . (lambda () (interactive) (ghostel-send-key "p" "ctrl")))
-         ("M-n" . (lambda () (interactive) (ghostel-send-key "n" "ctrl")))
-         :map project-prefix-map
-         ("m" . ghostel-project)
-         ("M" . ghostel-project-list-buffers))
-  :config
-  (defun my/ghostel-send-C-k-and-kill ()
-    "Send `C-k' to ghostel.
-    Like normal Emacs `C-k'.  Kill to end of line and put content in kill-ring."
-    (interactive)
-    (kill-ring-save (point) (line-end-position))
-    (ghostel-send-key "k" "ctrl")))
 #+end_src
 
 ** Do the Right Thing Indent (dtrt-indent)

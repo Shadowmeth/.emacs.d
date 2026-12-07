@@ -69,6 +69,7 @@ Configuration and enhancements for Dired.
 (setq-default dired-dwim-target t)
 (setq dired-listing-switches "-alh")
 (setq dired-kill-when-opening-new-dired-buffer t) ;; Reduce number of dired buffers open.
+(setq dired-recursive-deletes 'always)
 ;; Hide dot files automatically on opening Dired buffers, use C-x M-o to toggle.
 (setq dired-omit-files
       (concat dired-omit-files "\\|^\\..+$"))

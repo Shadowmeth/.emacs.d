@@ -153,33 +153,28 @@ org-modern-indent requires org-indent to be enabled. Setting org-startup-idented
 to *t* makes all org-mode buffers start org-indent mode automatically at start.
 
 #+begin_src emacs-lisp
-(use-package org-modern)
-(setq
- ;; Edit settings
- org-auto-align-tags nil
- org-tags-column 0
- org-catch-invisible-edits 'show-and-error
- org-special-ctrl-a/e t
- org-insert-heading-respect-content t
- ;; Org styling, hide markup etc.
- org-hide-emphasis-markers t
- org-pretty-entities t
- org-agenda-tags-column 0
- org-ellipsis "...")
-(with-eval-after-load 'org (global-org-modern-mode))
+  (use-package org-modern)
+  (setq
+   ;; Edit settings
+   org-auto-align-tags nil
+   org-tags-column 0
+   org-catch-invisible-edits 'show-and-error
+   org-special-ctrl-a/e t
+   org-insert-heading-respect-content t
+   ;; Org styling, hide markup etc.
+   org-hide-emphasis-markers t
+   org-pretty-entities t
+   org-agenda-tags-column 0
+   org-ellipsis "...")
+  (with-eval-after-load 'org (global-org-modern-mode))
 
-(use-package org-modern-indent
-  :straight (:host github :repo "jdtsmith/org-modern-indent"))
+  (use-package org-modern-indent
+    :vc (:url "https://github.com/jdtsmith/org-modern-indent"))
 
-(setq org-edit-src-content-indentation 0)
-(setq org-src-preserve-indentation t)
-(setq org-startup-indented t)
-(add-hook 'org-mode-hook #'org-modern-indent-mode 90)
-
-(use-package org-bullets-mode
-  :ensure org-bullets
-  :config
-  :hook org-mode)
+  (setq org-edit-src-content-indentation 0)
+  (setq org-src-preserve-indentation t)
+  (setq org-startup-indented t)
+  (add-hook 'org-mode-hook #'org-modern-indent-mode 90)
 #+end_src
 
 ** Quick Prompts
@@ -307,11 +302,23 @@ about variables / functions in mninibuffer.
      docs)
    interactive))
 
+(defvar my--eldoc-last-docs nil
+  "The docs last shown in the *eldoc* buffer.")
+
+(defun my-eldoc-display-in-buffer-steady (docs interactive)
+  "Like `eldoc-display-in-buffer', but keep the buffer as it is when DOCS
+is empty or the same as last time. Stops the buffer from flashing."
+  (when (and docs
+             (or interactive
+                 (not (equal docs my--eldoc-last-docs))))
+    (setq my--eldoc-last-docs docs)
+    (eldoc-display-in-buffer docs interactive)))
+
 (setq eldoc-idle-delay 0.1)
 ;; Built-in `eldoc-display-in-buffer' fills the doc buffer quietly on normal
 ;; updates, and only shows its window when `eldoc' is called by hand.
 (setq eldoc-display-functions '(my-eldoc-echo-signature-only
-                                eldoc-display-in-buffer))
+                                my-eldoc-display-in-buffer-steady))
 (setq eldoc-documentation-strategy #'eldoc-documentation-compose)
 (setq eldoc-echo-area-use-multiline-p nil)
 (add-hook 'prog-mode-hook #'eldoc-mode)
@@ -910,7 +917,7 @@ of the Vertico minibuffer UI.
   (corfu-auto-trigger ".") ;; popup right after "foo."
   (corfu-auto-prefix 2)
   (corfu-preselect 'first)
-  (corfu-quit-no-match t)
+  (corfu-quit-no-match nil)
   (corfu-on-exact-match 'show)
   (tab-always-indent 'complete) ;; Emacs thing, not Corfu. TAB tries to indent first and then auto-complete.
   (corfu-quit-at-boundary nil) ;; Use the separator in Corfu completions.
@@ -1095,7 +1102,7 @@ Built-in LSP client for Emacs.
                                        (eglot-inlay-hints-mode -1)
                                        (eglot-semantic-tokens-mode -1)
                                        (setq-local eldoc-documentation-strategy
-                                                   #'eldoc-documentation-compose-eagerly))))
+                                                   #'eldoc-documentation-compose))))
 
 (with-eval-after-load 'eglot
   (add-to-list 'completion-category-overrides '(eglot (styles orderless)))
@@ -1520,71 +1527,6 @@ Stops once at JumpToApplication, after the Appli has been copied to RAM."
                              :module "pytest"
                              :args ["-x" dape-buffer-default])))
     (setf (alist-get (car config) dape-configs) (cdr config))))
-#+end_src
-
-** Tabspaces
-Workspaces per project, like tmux sessions. Each tab-bar tab gets its own
-isolated buffer list, so *C-x b* (and consult) only show the current
-workspace's buffers. *C-x p p* opens a project in its own tab, or switches to
-it if it's already open. Tabs keep their window layout while switching, and
-sessions (buffers, splits and sizes) are saved on exit and restored on
-startup. Running processes like shells and Ghostel terminals are not revived.
-
-Installed from Codeberg (where development moved in May 2026) to get the
-latest version. Update with *M-x package-vc-upgrade*, not *package-upgrade*.
-
-Keys under *C-c TAB*:
-- *s* switch to or create a workspace
-- *o* open or create a project workspace
-- *b* switch to a buffer in this workspace
-- *d* close the workspace (buffers stay open)
-- *k* close the workspace and kill its buffers
-- *r* remove the current buffer from this workspace
-- *w* show all workspaces
-
-#+begin_src emacs-lisp
-(defun my-tabspaces-buffer-list (&rest _)
-  "This tab's buffers, plus every *special* buffer from all tabs."
-  (let ((local (tabspaces-local-buffer-list)))
-    (append local
-            (seq-filter (lambda (buf)
-                          (and (not (memq buf local))
-                               (not (buffer-file-name))
-                               (string-prefix-p "*" (buffer-name buf))))
-                        (buffer-list)))))
-
-(use-package tabspaces
-  ;; Latest version straight from Codeberg (development moved there)
-  :vc (:url "https://codeberg.org/mclear-tools/tabspaces"
-            :rev :newest)
-  :hook (after-init . tabspaces-mode)
-  :custom
-  ;; C-x b shows only the current workspace's buffers
-  (tabspaces-use-filtered-buffers-as-default t)
-  (tabspaces-default-tab "Default")
-  (tabspaces-remove-to-default t)
-  (tabspaces-include-buffers '("*scratch*"))
-  ;; Don't create a project-todo.org file in new projects
-  (tabspaces-initialize-project-with-todo nil)
-  ;; Make the normal C-x p p open the project in its own workspace
-  (tabspaces-project-switch-opens-workspace t)
-  ;; Save workspaces (buffers + window layout) on exit, restore on startup
-  (tabspaces-session t)
-  (tabspaces-session-auto-restore t)
-  ;; New tabs start on *scratch*
-  (tab-bar-new-tab-choice "*scratch*")
-  (tabspaces-session-project-session-store
-   (expand-file-name "tabspaces-sessions/" user-emacs-directory))
-  :config
-  (setq tab-bar-select-restore-windows nil)
-  ;; Make consult's buffer lists (C-x b, C-x p b, ...) show only
-  ;; the current workspace's buffers while tabspaces is on.
-  ;; Needs consult 2.7 or newer.
-  (defun my--consult-tabspaces ()
-    "Isolate consult's buffer list only while tabspaces is active."
-    (setq consult-buffer-list-function
-          (if tabspaces-mode #'my-tabspaces-buffer-list #'buffer-list)))
-  (add-hook 'tabspaces-mode-hook #'my--consult-tabspaces))
 #+end_src
 
 * Modes Configuration

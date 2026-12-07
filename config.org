@@ -999,7 +999,7 @@ of the Vertico minibuffer UI.
   :custom
   (corfu-auto nil)
   (corfu-cycle t)
-  (corfu-popupinfo-delay 0.1)
+  (corfu-popupinfo-delay nil)
   (corfu-auto-delay 0.1)
   (corfu-auto-trigger ".") ;; popup right after "foo."
   (corfu-auto-prefix 2)
@@ -1017,13 +1017,21 @@ of the Vertico minibuffer UI.
   :config
   (setq
    corfu-separator ?\s
-   corfu-popupinfo-max-height 20
+   corfu-popupinfo-max-height 10
    corfu-left-margin-width 0)
-  
+
   (keymap-unset corfu-map "RET")
   (keymap-unset corfu-map "<return>")
 
   (global-corfu-mode)
+
+  ;; Docs popup next to the completion list; C-h shows/hides it
+  (corfu-popupinfo-mode 1)
+  (keymap-set corfu-map "C-h" #'corfu-popupinfo-toggle)
+
+  ;; Dim scroll bar (one column is the minimum in a terminal)
+  (set-face-background 'corfu-bar "#44475a")
+
   (corfu-history-mode))
 #+end_src
 

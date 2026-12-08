@@ -1422,6 +1422,24 @@ Stops once at JumpToApplication, after the Appli has been copied to RAM."
                                          (my-n6-elf (plist-get config :cwd) "Appli")))
                      (list :text "tbreak JumpToApplication"))))
 
+(defun my-n6-appli-ram-fan (config)
+  "Like `my-n6-fsbl-fn', then load the Appli into RAM with GDB.
+Stops at JumpToApplication and loads the newest Appl ELF there, so
+the Appli never needs to be flashed. Press continue to run it."
+  (setq config (my-n6-fsbl-fn config))
+  (let ((elf (my-n6-elf (plist-get config :cwd) "Appli"))
+        (script (expand-file-name "n6-appli-ram.gdb" temporary-file-directory)))
+    ;; GDB Script: when the FSBL reaches JumpToApplication, load the Appli.
+    ;; Breakpoint commands need several lines, so they go in a file.
+    (with-temp-file script
+      (insert "tbreak JumpToApplication\n"
+              "commands\n"
+              "load " elf "\n"
+              "end\n"))
+    (plist-put config :postRemoteConnectCommands
+               (vector (list :text "load")
+                       (list :text (concat "add-symbol-file " elf))
+                       (list :text (concat "source " script))))))
 
 ;; Config builders.
 (defun my-dape-cwd ()
@@ -1534,6 +1552,16 @@ Stops once at JumpToApplication, after the Appli has been copied to RAM."
                             :useExtendedRemote t
                             :targetArchitecture "arm"
                             :stopAtConnect nil)
+
+            ;; STM32N6: FSBL from GDB + Appli loaded into RAM by GDB (no Appli flashing)
+            (my-dape-cppdbg 'n6-appli-ram
+                            'fn 'my-n6-appli-ram-fn
+                            :miDebuggerPath 'my-dape-stm32-gdb
+                            :miDebuggerServerAddress "localhost:61234"
+                            :useExtendedRemote t
+                            :targetArchitecture "arm"
+                            :stopAtConnect nil)
+
             ;; Rust
             `(rust-codelldb
               modes (rust-mode rust-ts-mode)

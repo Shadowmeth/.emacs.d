@@ -1367,29 +1367,32 @@ lazy!
   "Buffer that shows the GDB server's output.")
 
 (defun my-n6-gdbserver-start ()
-  "Start the GDB server if it isn't running, and wait until it's ready."
+  "Start a fresh GDB server and wait until it's ready.
+Any server left from the last session is stopped first, because a
+reused server doesn't accept a new debug session cleanly."
   (let ((buf (get-buffer-create my-n6-gdbserver-buffer)))
-    (unless (process-live-p (get-buffer-process buf))
-      (with-current-buffer buf
-        (erase-buffer))
-      (let ((proc (make-process :name "st-link-gdbserver"
-                                :buffer buf
-                                :command my-n6-gdbserver-command
-                                :noquery t)))
-        (with-timeout (10 (user-error "GDB server didn't start, see %s" my-n6-gdbserver-buffer))
-          (while (not (with-current-buffer buf
-                        (save-excursion
-                          (goto-char (point-min))
-                          (search-forward "Waiting for debugger connection" nil t))))
-            (unless (process-live-p proc)
-              (user-error "GDB server stopped, see %s" my-n6-gdbserver-buffer))
-            (accept-process-output proc 0.1)))))))
+    ;; Stop the old server, if any
+    (when-let* ((old (get-buffer-process buf)))
+      (delete-process old))
+    (with-current-buffer buf
+      (erase-buffer))
+    (let ((proc (make-process :name "st-link-gdbserver"
+                              :buffer buf
+                              :command my-n6-gdbserver-command
+                              :noquery t)))
+      (with-timeout (10 (user-error "GDB server didn't start, see %s"
+                                    my-n6-gdbserver-buffer))
+        (while (not (with-current-buffer buf
+                      (save-excursion
+                        (goto-char (point-min))
+                        (search-forward "Waiting for debugger connection" nil t))))
+          (unless (process-live-p proc)
+            (user-error "GDB server stopped, see %s" my-n6-gdbserver-buffer))
+          (accept-process-output proc 0.1))))))
 
 (defun my/n6-gdbserver-restart ()
   "Stop the GDB server and start it again."
   (interactive)
-  (when-let* ((proc (get-buffer-process my-n6-gdbserver-buffer)))
-    (delete-process proc))
   (my-n6-gdbserver-start)
   (message "GDB server restarted"))
 

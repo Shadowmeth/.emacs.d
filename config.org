@@ -1422,7 +1422,7 @@ Stops once at JumpToApplication, after the Appli has been copied to RAM."
                                          (my-n6-elf (plist-get config :cwd) "Appli")))
                      (list :text "tbreak JumpToApplication"))))
 
-(defun my-n6-appli-ram-fan (config)
+(defun my-n6-appli-ram-fn (config)
   "Like `my-n6-fsbl-fn', then load the Appli into RAM with GDB.
 Stops at JumpToApplication and loads the newest Appl ELF there, so
 the Appli never needs to be flashed. Press continue to run it."
@@ -1434,7 +1434,12 @@ the Appli never needs to be flashed. Press continue to run it."
     (with-temp-file script
       (insert "tbreak JumpToApplication\n"
               "commands\n"
+              ;; load also moves the PC to the Appli's Reset_Handler, which
+              ;; skips the FSBL's jump setup (stack, vector table).
+              ;; SAve the PC and put it back, so the FSBL jumps normally.
+              "set $fsbl_pc = $pc\n"
               "load " elf "\n"
+              "set $pc = $fsbl_pc\n"
               "end\n"))
     (plist-put config :postRemoteConnectCommands
                (vector (list :text "load")

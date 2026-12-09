@@ -1134,6 +1134,16 @@ Built-in LSP client for Emacs.
 (with-eval-after-load 'eglot
   (add-to-list 'completion-category-overrides '(eglot (styles orderless)))
   (add-to-list 'completion-category-overrides '(eglot-capf (styles orderless))))
+
+(defun my-eglot-quiet-shutdown (orig &rest args)
+  "Shut down the server, ignoring a server that exists before replying.
+Some servers (like neocmakelsp) exit without answering the shutdown
+request; without this the error stops the buffer from closing."
+  (condition-case nil
+      (apply orig args)
+    (error nil)))
+
+(advice-add 'eglot-shutdown :around #'my-eglot-quiet-shutdown)
 #+end_src
 
 ** Eglot Extensions

@@ -111,7 +111,7 @@ Set the default theme.
 
 #+begin_src emacs-lisp
 (use-package doom-themes)
-(load-theme 'doom-dracula t)
+(load-theme 'doom-old-hope t)
 #+end_src
 
 ** Disable Native Compilation Warnings

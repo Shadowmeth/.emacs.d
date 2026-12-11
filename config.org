@@ -409,18 +409,6 @@ Configuration for the compile commands.
 (global-set-key (kbd "<f5>") #'compile)
 (global-set-key (kbd "<f6>") #'recompile)
 
-(defun my-switch-to-compilation-buffer (&rest _)
-  "Go to t he *compilation* window after compiling.
-If it's already showing, select that window; otherwise open it in
-another window."
-  (when-let* ((buf (get-buffer "*compilation")))
-    (if-let* ((win (get-buffer-window buf)))
-        (select-window win)
-      (switch-to-buffer-other-window buf))))
-
-(advice-add 'compile :after #'my-switch-to-compilation-buffer)
-(advice-add 'recompile :after #'my-switch-to-compilation-buffer)
-
 (setq compilation-environment '("CARGO_TERM_COLOR=always"
                                 "CLICOLOR_FORCE=1"
                                 "FORCE_COLOR=1"))

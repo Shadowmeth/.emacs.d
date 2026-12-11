@@ -506,6 +506,44 @@ Make Emacs read processes output as UTF-8.
 (setq-default process-coding-system-alist '(("" . utf-8)))
 #+end_src
 
+** TRAMP
+Built-in remove editing over SSH. Open remote files and folders with
+*C-x C-f /ssh:user@host:/path**. Compile, Magit and Eglot then run on the remote
+machine, so LSP servers must be installed there. These settings make TRAMP
+faster: less logging, no lock files on the remote, direct scp copies for large
+files, and remote programs started directly instead of through TRAMP's shell.
+The remote login shell's PATH is used to find tools in ~/.cargo/bin,
+~/.local/bin and similar.
+
+#+begin_src emacs-lisp
+(with-eval-after-load 'tramp
+  ;; Less logging, no lock/auto-save files on the remote
+  (setq tramp-verbose 1
+        remote-file-name-inhibit-locks t
+        remote-file-name-inhibit-auto-save-visited t)
+
+  ;; Copy larger files with scp directly between hosts (much faster than
+  ;; sending them through the shell connection)
+  (setq tramp-copy-size-limit (* 1024 1024)
+        tramp-use-scp-direct-remote-copying t)
+
+  ;; Start remote programs (LSP servers, compile, git) directly instead
+  ;; of through TRAMP's shell: big speed-up for Eglot and Magit
+  (connection-local-set-profile-variables
+   'remote-direct-async-process
+   '((tramp-direct-async-process . t)))
+  (connection-local-set-profiles
+   '(:application tramp :protocol "ssh")
+   'remote-direct-async-process)
+
+  ;; Use the remote login shell's PATH, so rust-analyzer, clangd etc.
+  ;; installed in ~/.cargo/bin or ~/.local/bin are found
+  (add-to-list 'tramp-remote-path 'tramp-own-remote-path))
+
+;; Needed by Magit when remote programs are started directly
+(setq magit-tramp-pipe-stty-settings 'pty)
+#+end_src
+
 * Packages
 
 ** Must Have Modes

@@ -1791,8 +1791,6 @@ Built-in Verilog mode configuration.
   (setq verilog-indent-level-behavioral 4)
   (setq verilog-indent-level-directive 4)
 
-  (setq verilog-indent-lists nil)
-
   ;; Disable automatic new line on semicolon
   (setq verilog-auto-newline nil)
 

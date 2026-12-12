@@ -74,6 +74,11 @@ Configuration and enhancements for Dired.
 (setq dired-omit-files
       (concat dired-omit-files "\\|^\\..+$"))
 (add-hook 'dired-mode-hook #'dired-omit-mode)
+
+;; Create missing destination folders when copying/moving
+(setq dired-create-destination-dirs 'always)
+;; Moving a single file to "new/path/" (with trailing /) creates that folder
+(setq dired-create-destination-dirs-on-trailing-dirsep t)
 #+end_src
 
 ** Disable Backup and Temp Files

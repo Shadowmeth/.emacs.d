@@ -506,6 +506,27 @@ Make Emacs read processes output as UTF-8.
 (setq-default process-coding-system-alist '(("" . utf-8)))
 #+end_src
 
+** DocView
+Built-in document viewer, used for PDFs. Pages are rendered with MuPDF
+(*mupdf-tools*) and text search with *C-s* uses pdftotext (*poppler-utils*).
+Rendered pages are cached in ~/.cache/docview, so reopening a PDF is instant,
+even after a reboot. Scrolling past the edge of a page moves to the next one.
+
+#+begin_src emacs-lisp
+(use-package doc-view
+  :ensure nil
+  :custom
+  ;; Keep rendered pages across reboots (default is /tmp)
+  (doc-view-cache-directory (expand-file-name "~/.cache/docview"))
+  ;; Scrolling past the edge of a page moves to the next/previous page
+  (doc-view-continuous t)
+  ;; Sharper pages when PNG is used. SVG pages ignore this
+  (doc-view-resolution 150)
+  ;; SVG keeps text sharp at any zoom. Set to nil if complex pages
+  ;; scroll slowly
+  (doc-view-mupdf-use-svg t))
+#+end_src
+
 ** TRAMP
 Built-in remove editing over SSH. Open remote files and folders with
 *C-x C-f /ssh:user@host:/path**. Compile, Magit and Eglot then run on the remote
@@ -727,7 +748,7 @@ Delete everything upto a specific char (zappping).
 #+begin_src emacs-lisp
 (use-package zzz-to-char
   :config
-  (global-set-key (kbd "M-z") #'zzz-to-char))
+  (global-set-key (kbd "M-z") #'zzz-to-char-up-to-char))
 #+end_src
 
 ** Multiple Cursors
@@ -1927,7 +1948,7 @@ Install the LSP servers, DAP adapters and tools I use. Only installs the ones
 that are missing. Use *C-u M-x my/install-tools* to reinstall all of them.
 
 #+begin_src emacs-lisp
-(defvar my-lsp-servers
+(defvar my-tools
   '((:bin "clangd"                  :cmd "sudo apt install -y clangd")
     (:bin "clang-format"            :cmd "sudo apt install -y clang-format")
     (:bin "clang-tidy"              :cmd "sudo apt install -y clang-tidy")
@@ -1942,7 +1963,10 @@ that are missing. Use *C-u M-x my/install-tools* to reinstall all of them.
           :cmd "rm -rf ~/.local/opt/jdtls && mkdir -p ~/.local/opt/jdtls ~/.local/bin && curl -fL https://download.eclipse.org/jdtls/snapshots/jdt-language-server-latest.tar.gz | tar xz -C ~/.local/opt/jdtls && ln -sf ~/.local/opt/jdtls/bin/jdtls ~/.local/bin/jdtls")
     (:name "java-debug"
            :bin "~/.local/opt/java-debug/com.microsoft.java.debug.plugin.jar"
-           :cmd "rm -rf /tmp/java-debug && git init -q /tmp/java-debug && cd /tmp/java-debug && git fetch -q --depth 1 https://github.com/microsoft/java-debug f29e0110bc2871d8b3aa0478dd8386b987b1e0c2 && git checkout -q FETCH_HEAD && JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./mvnw -q clean install -DskipTests && mkdir -p ~/.local/opt/java-debug && cp com.microsoft.java.debug.plugin/target/com.microsoft.java.debug.plugin-*.jar ~/.local/opt/java-debug/com.microsoft.java.debug.plugin.jar"))
+           :cmd "rm -rf /tmp/java-debug && git init -q /tmp/java-debug && cd /tmp/java-debug && git fetch -q --depth 1 https://github.com/microsoft/java-debug f29e0110bc2871d8b3aa0478dd8386b987b1e0c2 && git checkout -q FETCH_HEAD && JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./mvnw -q clean install -DskipTests && mkdir -p ~/.local/opt/java-debug && cp com.microsoft.java.debug.plugin/target/com.microsoft.java.debug.plugin-*.jar ~/.local/opt/java-debug/com.microsoft.java.debug.plugin.jar")
+
+    (:bin "mutool"    :cmd "sudo apt install -y mupdf-tools")
+    (:bin "pdftotext" :cmd "sudo apt install -y poppler-utils"))
   "Tools to install. Each has a :bin to check, a :cmd to install it,
 and an optional :name to show instead of :bin.")
 
@@ -1975,7 +1999,7 @@ EXES are paths inside the extension that need to be executable."
                    (format "python3 -m venv %s && %s/bin/pip install -U debugpy" venv venv))))
   "Debug adapters for dape.")
 
-(setq my-lsp-servers (append my-lsp-servers my-dap-adapters))
+(setq my-tools (append my-tools my-dap-adapters))
 
 ;; Helpers
 
@@ -2009,33 +2033,33 @@ Paths are checked as files, plain names are looked up on PATH."
 ;; Commands
 
 (defun my/install-tools (&optional force)
-  "Install the missing tools in `my-lsp-servers`.
+  "Install the missing tools in `my-tools`.
 With a prefix argument FORCE, reinstall all of them."
   (interactive "P")
   (let ((tools (seq-remove (lambda (tool)
                              (and (not force) (my--tool-installed-p tool)))
-                           my-lsp-servers)))
+                           my-tools)))
     (if tools
         (my--run-installs tools)
       (message "All tools are already installed"))))
 
 (defun my/install-tool (name)
-  "Pick one tool from `my-lsp-servers` by NAME and install it."
+  "Pick one tool from `my-tools` by NAME and install it."
   (interactive
    (let ((completion-extra-properties
           (list :annotation-function
                 (lambda (name)
                   (let ((tool (seq-find (lambda (tool)
                                           (equal (my--tool-name tool) name))
-                                        my-lsp-servers)))
+                                        my-tools)))
                     (if (my--tool-installed-p tool) "  installed" "  missing"))))))
      (list (completing-read "Install tool: "
-                            (mapcar #'my--tool-name my-lsp-servers)
+                            (mapcar #'my--tool-name my-tools)
                             nil t))))
   (my--run-installs
    (list (seq-find (lambda (tool)
                      (equal (my--tool-name tool) name))
-                   my-lsp-servers))))
+                   my-tools))))
 #+end_src
 
 ** Whitespace Dots Mode

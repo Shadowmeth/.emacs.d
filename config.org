@@ -1307,7 +1307,8 @@ LSP configurations for all the servers I use.
                 '(:rust-analyzer
                   (:checkOnSave :json-false
                                 :cargo (:allFeatures t)
-                                :procMacro (:enable t))
+                                :procMacro (:enable t)
+                                :cachePriming (:enable t :numThreads "physical"))
 
                   :java
                   (:configuration

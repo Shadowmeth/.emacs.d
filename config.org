@@ -1141,7 +1141,8 @@ Built-in LSP client for Emacs.
            rust-mode
            rust-ts-mode
            java-mode
-           java-ts-mode) . eglot-ensure))
+           java-ts-mode
+           typst-ts-mode) . eglot-ensure))
 
   :custom
   (eglot-autoshutdown t)                               ;; Shut down server when last buffer closes
@@ -1275,6 +1276,11 @@ LSP configurations for all the servers I use.
   ;; rustup component add rust-analyzer
   (add-to-list 'eglot-server-programs
                '((rust-mode rust-ts-mode) . ("rust-analyzer")))
+
+  ;; Typst
+  ;; cargo install --git https://github.com/Myriad-Dreamin/tinymist --locked tinymist
+  (add-to-list 'eglot-server-programs
+               '((typst-ts-mode) . ("tinymist")))
 
   ;; Java
   ;; JDK: sudo apt install openjdk-21-jdk (jdtls needs 21+ to run)
@@ -1899,6 +1905,26 @@ Otherwise: leave the line alone."
   (keymap-set python-ts-mode-map "TAB" #'my-python-tab))
 #+end_src
 
+** Typst
+Tree-sitter major mode for Typst documents (.typ). The grammar is installed
+automatically the first time, using typst-ts-mode's own installer so the version
+always matches. *C-c C-c* opens the menu for compiling and watching; watch mode
+opens the PDF and updates it on every save. LSP (completion, errors, hover) comes
+from tinymist through Eglot. The typst and tinymist programs come from
+*my/install-tools*.
+
+#+begin_src emacs-lisp
+(use-package typst-ts-mode
+  :ensure nil
+  :mode ("\\.typ\\'" . typst-ts-mode)
+  :bind (:map typst-ts-mode-map
+              ("C-c C-c" . typst-ts-tmenu))
+  :config
+  ;; Install the matching tree-sitter grammar the first time
+  (unless (treesit-language-available-p 'typst)
+    (call-interactively #'typst-ts-mc-install-grammar)))
+#+end_src
+
 * My Configuration
 All the useful snippets of codes that I have written over the years go here.
 This should be the last thing in the config obviously.
@@ -2006,6 +2032,8 @@ that are missing. Use *C-u M-x my/install-tools* to reinstall all of them.
     (:bin "ty"                      :cmd "pipx install ty")
     (:bin "rass"                    :cmd "pipx install rassumfrassum")
     (:bin "ruff"                    :cmd "pipx install ruff")
+    (:bin "tinymist"
+          :cmd "cargo install --git https://github.com/Myriad-Dreamin/tinymist --locked tinymist")
     (:bin "st-util"                 :cmd "sudo apt install -y stlink-tools")
     (:bin "jdtls"
           :cmd "rm -rf ~/.local/opt/jdtls && mkdir -p ~/.local/opt/jdtls ~/.local/bin && curl -fL https://download.eclipse.org/jdtls/snapshots/jdt-language-server-latest.tar.gz | tar xz -C ~/.local/opt/jdtls && ln -sf ~/.local/opt/jdtls/bin/jdtls ~/.local/bin/jdtls")
@@ -2016,7 +2044,8 @@ that are missing. Use *C-u M-x my/install-tools* to reinstall all of them.
     (:name "pdf-tools deps"
            :bin "/usr/include/poppler/glib/poppler.h"
            :cmd "sudo apt install -y libpoppler-glib-dev libpoppler-private-dev autoconf automake g++ make pkg-config zlib1g-dev libpng-dev")
-    (:bin "direnv" :cmd "sudo apt install -y direnv"))
+    (:bin "direnv" :cmd "sudo apt install -y direnv")
+    (:bin "typst"  :cmd "cargo install --locked typst-cli"))
   "Tools to install. Each has a :bin to check, a :cmd to install it,
 and an optional :name to show instead of :bin.")
 

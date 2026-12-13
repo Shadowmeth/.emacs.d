@@ -910,16 +910,16 @@ Context aware actions.
    ("C-h B" . embark-bindings)) ;; alternative for `describe-bindings'
 
   :init
-  
+
   ;; Optionally replace the key help with a completing-read interface
   (setq prefix-help-command #'embark-prefix-help-command)
-  
+
   ;; Show the Embark target at point via Eldoc. You may adjust the
   ;; Eldoc strategy, if you want to see the documentation from
   ;; multiple providers. Beware that using this can be a little
   ;; jarring since the message shown in the minibuffer can be more
   ;; than one line, causing the modeline to move up and down:
-  
+
   ;; (add-hook 'eldoc-documentation-functions #'embark-eldoc-first-target)
   ;; (setq eldoc-documentation-strategy #'eldoc-documentation-compose-eagerly)
 
@@ -1650,7 +1650,57 @@ are unaffected. A new or changed .envrc must be approved once with
   :hook (after-init . envrc-global-mode))
 #+end_src
 
-* Modes Configuration
+** PDF Tools
+PDF viewer for datasheets, reference manuals and books. Search with *C-s* (matches
+highlighted on the page), *o* for the outline/table of contents, clickable links,
+and annotations. The next pages are rendered in the background, so page turns are
+instant, and up to 64 rendered pages are kept (compressed) for going back.
+Emacs's image cache is cleared on every page change and when a PDF is closed,
+so decoded page images don't pile up in memory. saveplace-pdf-view reopens each
+PDF at the page you were on. The epdfinfo helper is built automatically the
+first time a PDF is opened; its build dependencies come from *my/install-tools*.
+
+#+begin_src emacs-lisp
+(defun my-pdf-free-images-on-close ()
+  "Free page images as soon as this PDF buffer is closed."
+  (add-hook 'kill-buffer-hook #'clear-image-cache nil t))
+
+(defun my-pdf-flush-current-page (&rest _)
+  "Clear Emacs's image cache before pdf-tools shows another page.
+pdf-tools creates several images per page (page, highlights, links,
+prefetched pages), so freeing one image isn't enough.  This keeps the
+cache down to the page on screen.  Only runs on PDF page changes."
+  (clear-image-cache))
+
+(use-package pdf-tools
+  :init
+  ;; Set up PDF handling, but only build/load pdf-tools when a PDF is opened
+  (pdf-loader-install :no-query)
+  :custom
+  ;; Fit the whole page to the window when opening
+  (pdf-view-display-size 'fit-page)
+  ;; Render at normal size: 4x less memory per page than double-size
+  ;; rendering. Set to t only if pages look blurry on a HiDPI screen
+  (pdf-view-use-scaling nil)
+  ;; Render the next/previous pages in the background after 0.2 s idle
+  (pdf-cache-prefetch-delay 0.2)
+  ;; Compressed copies of rendered pages kept by pdf-tools (the default is 64).
+  ;; This is what makes going back to a recent page instant
+  (pdf-cache-image-limit 128)
+  :hook
+  ((pdf-view-mode . pdf-cache-prefetch-minor-mode)
+   (pdf-view-mode . my-pdf-free-images-on-close)))
+
+;; Clear the image cache on every PDF page change
+(with-eval-after-load 'pdf-view
+  (advice-add 'pdf-view-goto-page :before #'my-pdf-flush-current-page))
+
+;; Reopen PDFs at the page you were on (uses save-place-mode)
+(use-package saveplace-pdf-view
+  :after (pdf-tools saveplace))
+#+end_src
+
+** Modes Configuration
 Language specific modes configuration goes here.
 
 ** CC Mode
@@ -1962,6 +2012,9 @@ that are missing. Use *C-u M-x my/install-tools* to reinstall all of them.
            :bin "~/.local/opt/java-debug/com.microsoft.java.debug.plugin.jar"
            :cmd "rm -rf /tmp/java-debug && git init -q /tmp/java-debug && cd /tmp/java-debug && git fetch -q --depth 1 https://github.com/microsoft/java-debug f29e0110bc2871d8b3aa0478dd8386b987b1e0c2 && git checkout -q FETCH_HEAD && JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./mvnw -q clean install -DskipTests && mkdir -p ~/.local/opt/java-debug && cp com.microsoft.java.debug.plugin/target/com.microsoft.java.debug.plugin-*.jar ~/.local/opt/java-debug/com.microsoft.java.debug.plugin.jar")
 
+    (:name "pdf-tools deps"
+           :bin "/usr/include/poppler/glib/poppler.h"
+           :cmd "sudo apt install -y libpoppler-glib-dev libpoppler-private-dev autoconf automake g++ make pkg-config zlib1g-dev libpng-dev")
     (:bin "direnv" :cmd "sudo apt install -y direnv"))
   "Tools to install. Each has a :bin to check, a :cmd to install it,
 and an optional :name to show instead of :bin.")

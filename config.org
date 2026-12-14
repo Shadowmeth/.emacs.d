@@ -2027,7 +2027,6 @@ that are missing. Use *C-u M-x my/install-tools* to reinstall all of them.
     (:bin "clang-format"            :cmd "sudo apt install -y clang-format")
     (:bin "clang-tidy"              :cmd "sudo apt install -y clang-tidy")
     (:bin "neocmakelsp"             :cmd "cargo install neocmakelsp")
-    (:bin "basedpyright-langserver" :cmd "pipx install basedpyright")
     (:bin "emacs-lsp-booster"       :cmd "cargo install emacs-lsp-booster")
     (:bin "ty"                      :cmd "pipx install ty")
     (:bin "rass"                    :cmd "pipx install rassumfrassum")

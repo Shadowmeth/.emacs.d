@@ -1512,6 +1512,34 @@ the Appli never needs to be flashed. Press continue to run it."
                        (list :text (concat "add-symbol-file " elf))
                        (list :text (concat "source " script))))))
 
+;; STM32 with st-util
+(defconst my-stutil-buffer "*st-util*"
+  "Buffer that shows st-util's output.")
+
+(defun my-stutil-fn (config)
+  "Start a fresh st-util and return CONFIG."
+  (let ((buf (get-buffer-create my-stutil-buffer)))
+    ;; Stop the old server, if any
+    (when-let* ((old (get-buffer-process buf)))
+      (delete-process old))
+    (with-current-buffer buf
+      (erase-buffer))
+    ;; -m keeps st-util running after GDB disconnects
+    (let ((proc (make-process :name "st-util"
+                              :buffer buf
+                              :command '("st-util" "-m")
+                              :noquery t)))
+      (with-timeout (10 (user-error "st-util didn't start, see %s"
+                                    my-stutil-buffer))
+        (while (not (with-current-buffer buf
+                      (save-excursion
+                        (goto-char (point-min))
+                        (search-forward "Listening at" nil t))))
+          (unless (process-live-p proc)
+            (user-error "st-util stopped, see %s" my-stutil-buffer))
+          (accept-process-output proc 0.1)))))
+  config)
+
 ;; Config builders.
 (defun my-dape-cwd ()
   "Project root as a full path, with ~ expanded."
@@ -1598,12 +1626,13 @@ the Appli never needs to be flashed. Press continue to run it."
 
             ;; STM32 with st-util
             (my-dape-cppdbg 'stm32-stutil
+                            'fn 'my-stutil-fn
                             :program 'my-dape-read-elf
                             :miDebuggerPath 'my-dape-stm32-gdb
                             :miDebuggerServerAddress "localhost:4242"
                             :targetArchitecture "arm"
                             :stopAtConnect t
-                            :postRemoteConnectCommands my-stm32-commands)
+                            :postRemoteConnectCommands [(:text "load")])
 
             ;; STM32N6: FSBL only (dev boot, BOOT1 = 1)
             (my-dape-cppdbg 'n6-fsbl

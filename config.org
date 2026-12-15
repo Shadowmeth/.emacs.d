@@ -430,6 +430,10 @@ Adjustments to make Emacs faster.
 Built-in Emacs email client.
 
 #+begin_src emacs-lisp
+;; Passwords only from the encrypted file, asked for in the minibuffer
+(setq auth-sources '("~/.authinfo.gpg")
+      epg-pinentry-mode 'loopback)
+
 (setq user-full-name "Syed Kumail Hussain Sherazi"
       user-mail-address "skhsherazi@teresol.com")
 
@@ -444,7 +448,8 @@ Built-in Emacs email client.
 (setq message-send-mail-function 'smtpmail-send-it
       smtpmail-smtp-server "mail.teresol.com"
       smtpmail-smtp-service 465
-      smtpmail-stream-type 'ssl)
+      smtpmail-stream-type 'ssl
+      smtpmail-smtp-mail "skhsherazi@teresol.com")
 
 ;;; IMPORTANT: save sent mail. Gnus does NOT copy sent messages to your
 ;;; IMAP Sent folder by default — without this, your side of every list
@@ -454,13 +459,22 @@ Built-in Emacs email client.
                                         ; (often "Sent" or "INBOX.Sent")
 
 ;; Mailing-list hygiene
-(setq message-fill-column nil) ;; never wrap what I type
+(setq message-fill-column 72) ;; wrap what I type, as lists expect
+(add-hook 'message-mode-hook #'auto-fill-mode)
+
 (setq message-dont-reply-to-names ;; don't cc myself on reply-all
       (regexp-quote "skhsherazi@teresol.com"))
 (setq message-kill-buffer-on-quit t) ;; no dead *sent-mail* buffer
 (setq message-citation-line-function ;; standard list-style attribution
       #'message-insert-formatted-citation-line
       message-citation-line-format "On %a, %d %b %Y %R, %N wrote:\n")
+
+(setq gnus-sum-thread-tree-root ""
+      gnus-sum-thread-tree-single-indent ""
+      gnus-sum-thread-tree-indent "  "
+      gnus-sum-thread-tree-vertical "│ "
+      gnus-sum-thread-tree-leaf-with-other "├─► "
+      gnus-sum-thread-tree-single-leaf "╰─► ")
 
 ;;; Development: render patches as patches.
 ;; Gnus can recognize diffs inside message bodies and fontify them with

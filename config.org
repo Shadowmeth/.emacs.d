@@ -563,6 +563,23 @@ The remote login shell's PATH is used to find tools in ~/.cargo/bin,
 (setq magit-tramp-pipe-stty-settings 'pty)
 #+end_src
 
+** Auto Revert
+Reloads a buffer when its file changes on disk, for example after switching
+Git branches, running a formatter, or rebuilding a PDF. Only buffers without
+unsaved changes are reloaded, so my edits are never overwritten. Dired
+listings are refreshed too. Remote (TRAMP) files are not checked.
+
+#+begin_src emacs-lisp
+(use-package autorevert
+  :ensure nil
+  :hook (after-init . global-auto-revert-mode)
+  :custom
+  ;; no message on every reload
+  (auto-revert-verbose nil)
+  ;; also refresh Dired
+  (global-auto-revert-non-file-buffers t))
+#+end_src
+
 * Packages
 
 ** Must Have Modes

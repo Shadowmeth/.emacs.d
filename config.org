@@ -1481,13 +1481,23 @@ reused server doesn't accept a new debug session cleanly."
 
 (defun my-n6-elf (cwd part)
   "Newest ELF in PART/build/. PART is \"FSBL\" or \"Appli\".
-The project root is found by walking up from CWD to the folder with FSBL/ in it."
+ELFs with \"trusted\" in their name are skipped: they are signed copies
+for flashing, not for loading with GDB. For the Appli, an ELF ending in
+\"_code.elf\" is used when one exists. The project root is found by
+walking up from CWD to the folder with FSBL/ in it."
   (let* ((root (or (locate-dominating-file cwd "FSBL")
                    (user-error "No FSBL folder above %s" cwd)))
          (dir (file-name-concat root part "build"))
          (elfs (and (file-directory-p dir)
-                    (directory-files-recursively dir "\\.elf\\'"))))
-    (or (car (sort elfs #'file-newer-than-file-p))
+                    (seq-remove (lambda (f)
+                                  (string-search "trusted" (file-name-nondirectory f)))
+                                (directory-files-recursively dir "\\.elf\\'"))))
+         ;; Prefer the Appli's _code ELF, if the build made one
+         (code (and (equal part "Appli")
+                    (seq-filter (lambda (f)
+                                  (string-suffix-p "_code.elf" f))
+                                elfs))))
+    (or (car (sort (or code elfs) #'file-newer-than-file-p))
         (user-error "No ELF in %s, build the project first" dir))))
 
 (defun my-n6-fsbl-fn (config)

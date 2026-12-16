@@ -449,7 +449,7 @@ Built-in Emacs email client.
       smtpmail-smtp-server "mail.teresol.com"
       smtpmail-smtp-service 465
       smtpmail-stream-type 'ssl
-      smtpmail-smtp-mail "skhsherazi@teresol.com")
+      smtpmail-smtp-user "skhsherazi@teresol.com")
 
 ;;; IMPORTANT: save sent mail. Gnus does NOT copy sent messages to your
 ;;; IMAP Sent folder by default — without this, your side of every list
@@ -1969,7 +1969,7 @@ Otherwise: leave the line alone."
 Tree-sitter major mode for Typst documents (.typ). The grammar is installed
 automatically the first time, using typst-ts-mode's own installer so the version
 always matches. *C-c C-c* opens the menu for compiling and watching; watch mode
-opens the PDF and updates it on every save. LSP (completion, errors, hover) comes
+rebuilds the PDF on every save. LSP (completion, errors, hover) comes
 from tinymist through Eglot. The typst and tinymist programs come from
 *my/install-tools*.
 

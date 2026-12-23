@@ -786,6 +786,46 @@ Help strings and documentation in minibuffer.
   (marginalia-mode))
 #+end_src
 
+** Ghostel
+*Ghostel* is a terminal emulator for Emacs powered by libghostty-vt, the
+VT engine behind the Ghostty terminal.
+
+#+begin_src emacs-lisp
+(use-package ghostel
+  :vc (:url "https://github.com/dakra/ghostel" :rev :newest)
+  :hook (after-init . ghostel-status-indicator-mode)
+  :bind (("C-x m" . ghostel)
+         :map ghostel-semi-char-mode-map
+         ("C-s"  . consult-line)
+         ("C-k"  . my/ghostel-send-C-k-and-kill)
+         ("C-l"  . ghostel-clear-scrollback))
+  :config
+  (defun my/ghostel-send-C-k-and-kill ()
+    "Send `C-k' to ghostel.
+Like normal Emacs `C-k'.  Kill to end of line and put content in kill-ring."
+    (interactive)
+    (kill-ring-save (point) (line-end-position))
+    (ghostel-send-key "k" "ctrl"))
+
+  (add-to-list 'ghostel-eval-cmds '("magit-status-setup-buffer" magit-status-setup-buffer)))
+
+(use-package ghostel-project
+  :ensure nil
+  :bind (:map project-prefix-map
+              ("m" . ghostel-project)
+              ("M" . ghostel-project-list-buffers))
+  :config
+  (add-to-list 'project-switch-commands '(ghostel-project "Ghostel") t)
+  (add-to-list 'project-switch-commands '(ghostel-project-list-buffers "Ghostel buffers") t)
+  ;; Have `project-kill-buffers' (C-x p k) kill the project's terminals too
+  (add-to-list 'project-kill-buffer-conditions '(derived-mode . ghostel-mode)))
+
+;; Replace comint's built-in `ansi-color-process-output' with Ghostel's VT parser
+(use-package ghostel-comint
+  :ensure nil
+  :hook (after-init . ghostel-comint-global-mode))
+#+end_src
+
 ** Consult
 Enhanced search and navigation.
 

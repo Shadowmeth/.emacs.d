@@ -2256,3 +2256,21 @@ font-lock starts, which drops `display' and leaves stale dots behind."
 (add-hook 'prog-mode-hook #'my-whitespace-dots-mode)
 (add-hook 'conf-mode-hook #'my-whitespace-dots-mode)
 #+end_src
+
+** Kill Buffer and Window
+*F12* kills the current buffer and closes its window. Other windows stay as
+they are. If it's the only window, only the buffer is killed. Unsaved changes
+still ask for confirmation.
+
+#+begin_src emacs-lisp
+(defun my/kill-buffer-and-window ()
+  "Kill the current buffer and close its window.
+Other windows stay as they are. If this is the only window, just kill
+the buffer."
+  (interactive)
+  (if (one-window-p)
+      (kill-buffer)
+    (kill-buffer-and-window)))
+
+(keymap-global-set "<f12>" #'my/kill-buffer-and-window)
+#+end_src
